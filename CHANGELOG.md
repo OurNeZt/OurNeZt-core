@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ---
 
+## [v2.0.1] - 2026-12-17
+
+### Security
+
+- Updated Go to 1.26.12 and `golang.org/x/net` to v0.64.0 to limit CPU use when processing HTTP trailers and internationalized hostnames.
+- Updated gRPC to v1.83.2 and `golang.org/x/crypto` to v0.60.0. Docker builds now use the committed `go.sum` when downloading modules.
+- Added scheduled vulnerability scans, CodeQL analysis and Dependabot checks.
+
 ## [v2.0.0] - 2026-11-13
 
 ### Added
