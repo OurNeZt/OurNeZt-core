@@ -48,7 +48,7 @@ CGO_ENABLED=0 govulncheck ./...
 ```
 
 CI scans on Linux using the Go version declared in `go.mod`. The Docker builder
-uses the same Go 1.26.11 patch to include the standard library security fixes.
+uses the same Go 1.26.12 patch to include the standard library security fixes.
 Only scanner installation enables `GOTOOLCHAIN=auto`, allowing Go to download a
 newer toolchain for the scanner itself. The scan uses the application's toolchain.
 Update `go.mod` and Docker together when upgrading it;
