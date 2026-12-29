@@ -8,8 +8,8 @@
   <a href="https://github.com/OurNeZt/OurNeZt-core/releases">
     <img src="https://img.shields.io/github/v/release/OurNeZt/OurNeZt-core?style=for-the-badge" alt="Latest Release">
   </a>
-  <a href="https://github.com/OurNeZt/OurNeZt-core/blob/stable/LICENSE">
-    <img src="https://img.shields.io/github/license/OurNeZt/OurNeZt-core?style=for-the-badge" alt="License">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-AGPL--3.0--only-blue?style=for-the-badge" alt="License: AGPL-3.0-only">
   </a>
   <a href="https://github.com/OurNeZt/OurNeZt-core/pkgs/container/ournezt-core">
     <img src="https://img.shields.io/badge/GHCR-ournezt--core-blue?style=for-the-badge&logo=github" alt="GHCR Image">
@@ -684,7 +684,10 @@ For release preparation, use the release workflow instead of manually creating t
 
 ## License
 
-Distributed under the Apache License 2.0. See `LICENSE` for more information.
+Copyright 2026 OurNeZt
+
+OurNeZt Core is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
+The SecLists data in the password blocklist retains its [upstream license](internal/domain/passwords/LICENSE-SecLists.txt).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
