@@ -58,6 +58,14 @@ func (r Repository) RunCredentialRetention(ctx context.Context, logger *slog.Log
 		if result.Sessions+result.AccessKeys+result.Invites > 0 {
 			logger.Info("credential retention completed", "sessions", result.Sessions, "access_keys", result.AccessKeys, "invites", result.Invites)
 		}
+		guestCtx, finish := context.WithTimeout(ctx, 5*time.Second)
+		deleted, cleanupErr := r.CleanupGuests(guestCtx, GuestBatchSize)
+		finish()
+		if cleanupErr != nil {
+			logger.Error("guest cleanup failed")
+		} else {
+			logger.Info("guest cleanup completed", "deleted", deleted, "full_batch", deleted == GuestBatchSize)
+		}
 		select {
 		case <-ctx.Done():
 			return

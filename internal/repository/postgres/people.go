@@ -31,7 +31,7 @@ func (r PersonRepository) CreatePersonProfile(ctx context.Context, profile domai
 
 	linkedUserID := normalizeOptionalUUID(string(profile.LinkedUserID))
 
-	row := r.pool.QueryRow(ctx, `
+	row := r.db(ctx).QueryRow(ctx, `
 		WITH created AS (
 			INSERT INTO person_profiles (
 				family_id, linked_user_id, name, age, relationship_label, employment_status, gross_monthly_income_cents,
@@ -71,7 +71,7 @@ func (r PersonRepository) CreatePersonProfile(ctx context.Context, profile domai
 	created, err := scanPersonRow(row)
 	if err != nil {
 		if isMissingIncomeHistoryRelationError(err) || isLinkedUserCompatibilityError(err) {
-			legacyRow := r.pool.QueryRow(ctx, `
+			legacyRow := r.db(ctx).QueryRow(ctx, `
 				INSERT INTO person_profiles (
 					family_id, name, age, relationship_label, employment_status, gross_monthly_income_cents,
 					expected_future_income_cents, expected_income_start_date, graduation_date, ord_date,
@@ -102,28 +102,28 @@ func (r PersonRepository) CreatePersonProfile(ctx context.Context, profile domai
 }
 
 func (r PersonRepository) GetPersonProfile(ctx context.Context, personID domain.ID, viewerID domain.ID) (domain.PersonProfile, error) {
-	row := r.pool.QueryRow(ctx, `
+	row := r.db(ctx).QueryRow(ctx, `
 		SELECT
 			p.id::text, p.family_id::text, p.linked_user_id::text, p.name, p.age, p.relationship_label, p.employment_status,
 			p.gross_monthly_income_cents, p.expected_future_income_cents, p.expected_income_start_date::text,
 			p.graduation_date::text, p.ord_date::text, p.cash_savings_cents, p.cpf_oa_cents, p.cpf_sa_cents,
 			p.cpf_ma_cents, p.monthly_expenses_cents, p.created_at, p.updated_at
 		FROM person_profiles p
-		JOIN family_members fm ON fm.family_id = p.family_id
+		JOIN planning_members fm ON fm.family_id = p.family_id
 		WHERE p.id = $1::uuid AND fm.user_id = $2::uuid
 	`, string(personID), string(viewerID))
 
 	profile, err := scanPersonRow(row)
 	if err != nil {
 		if isLinkedUserCompatibilityError(err) {
-			legacyRow := r.pool.QueryRow(ctx, `
+			legacyRow := r.db(ctx).QueryRow(ctx, `
 				SELECT
 					p.id::text, p.family_id::text, p.name, p.age, p.relationship_label, p.employment_status,
 					p.gross_monthly_income_cents, p.expected_future_income_cents, p.expected_income_start_date::text,
 					p.graduation_date::text, p.ord_date::text, p.cash_savings_cents, p.cpf_oa_cents, p.cpf_sa_cents,
 					p.cpf_ma_cents, p.monthly_expenses_cents, p.created_at, p.updated_at
 				FROM person_profiles p
-				JOIN family_members fm ON fm.family_id = p.family_id
+				JOIN planning_members fm ON fm.family_id = p.family_id
 				WHERE p.id = $1::uuid AND fm.user_id = $2::uuid
 			`, string(personID), string(viewerID))
 			profile, err = scanLegacyPersonRow(legacyRow)
@@ -150,7 +150,7 @@ func (r PersonRepository) ListPersonProfilesByFamily(ctx context.Context, family
 		return nil, apperror.ErrForbidden
 	}
 
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.db(ctx).Query(ctx, `
 		SELECT
 			id::text, family_id::text, linked_user_id::text, name, age, relationship_label, employment_status,
 			gross_monthly_income_cents, expected_future_income_cents, expected_income_start_date::text,
@@ -164,7 +164,7 @@ func (r PersonRepository) ListPersonProfilesByFamily(ctx context.Context, family
 	`, string(familyID), afterTime, afterID, limit)
 	if err != nil {
 		if isLinkedUserCompatibilityError(err) {
-			legacyRows, legacyErr := r.pool.Query(ctx, `
+			legacyRows, legacyErr := r.db(ctx).Query(ctx, `
 				SELECT
 					id::text, family_id::text, name, age, relationship_label, employment_status,
 					gross_monthly_income_cents, expected_future_income_cents, expected_income_start_date::text,
@@ -226,7 +226,7 @@ func (r PersonRepository) ListPersonIncomeHistoryByFamily(ctx context.Context, f
 		return nil, apperror.ErrForbidden
 	}
 
-	rows, err := r.pool.Query(ctx, `
+	rows, err := r.db(ctx).Query(ctx, `
 		SELECT
 			h.id::text, h.person_profile_id::text,
 			COALESCE(p.name, h.person_name),
@@ -274,7 +274,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 
 	linkedUserID := normalizeOptionalUUID(string(profile.LinkedUserID))
 
-	row := r.pool.QueryRow(ctx, `
+	row := r.db(ctx).QueryRow(ctx, `
 		WITH updated AS (
 			UPDATE person_profiles p
 			SET
@@ -294,7 +294,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 				monthly_expenses_cents = $15,
 				linked_user_id = COALESCE(NULLIF($16, '')::uuid, p.linked_user_id),
 				updated_at = now()
-			FROM family_members fm
+			FROM planning_members fm
 			WHERE p.id = $1::uuid
 				AND fm.family_id = p.family_id
 				AND fm.user_id = $17::uuid
@@ -329,7 +329,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 	updated, err := scanPersonRow(row)
 	if err != nil {
 		if isLinkedUserCompatibilityError(err) {
-			legacyRow := r.pool.QueryRow(ctx, `
+			legacyRow := r.db(ctx).QueryRow(ctx, `
 				UPDATE person_profiles p
 				SET
 					name = $2,
@@ -347,7 +347,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 					cpf_ma_cents = $14,
 					monthly_expenses_cents = $15,
 					updated_at = now()
-				FROM family_members fm
+				FROM planning_members fm
 				WHERE p.id = $1::uuid
 					AND fm.family_id = p.family_id
 					AND fm.user_id = $16::uuid
@@ -367,7 +367,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 				return updated, nil
 			}
 		} else if isMissingIncomeHistoryRelationError(err) {
-			legacyRow := r.pool.QueryRow(ctx, `
+			legacyRow := r.db(ctx).QueryRow(ctx, `
 				UPDATE person_profiles p
 				SET
 					name = $2,
@@ -386,7 +386,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 					monthly_expenses_cents = $15,
 					linked_user_id = COALESCE(NULLIF($16, '')::uuid, p.linked_user_id),
 					updated_at = now()
-				FROM family_members fm
+				FROM planning_members fm
 				WHERE p.id = $1::uuid
 					AND fm.family_id = p.family_id
 					AND fm.user_id = $17::uuid
@@ -407,7 +407,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 				return updated, nil
 			}
 			if isLinkedUserCompatibilityError(err) {
-				legacyLinkedlessRow := r.pool.QueryRow(ctx, `
+				legacyLinkedlessRow := r.db(ctx).QueryRow(ctx, `
 					UPDATE person_profiles p
 					SET
 						name = $2,
@@ -425,7 +425,7 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 						cpf_ma_cents = $14,
 						monthly_expenses_cents = $15,
 						updated_at = now()
-					FROM family_members fm
+					FROM planning_members fm
 					WHERE p.id = $1::uuid
 						AND fm.family_id = p.family_id
 						AND fm.user_id = $16::uuid
@@ -452,9 +452,9 @@ func (r PersonRepository) UpdatePersonProfile(ctx context.Context, profile domai
 }
 
 func (r PersonRepository) DeletePersonProfile(ctx context.Context, personID domain.ID, actorID domain.ID) error {
-	tag, err := r.pool.Exec(ctx, `
+	tag, err := r.db(ctx).Exec(ctx, `
 		DELETE FROM person_profiles p
-		USING family_members fm
+		USING planning_members fm
 		WHERE p.id = $1::uuid
 		  AND fm.family_id = p.family_id
 		  AND fm.user_id = $2::uuid

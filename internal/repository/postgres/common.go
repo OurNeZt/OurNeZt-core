@@ -29,10 +29,10 @@ func (r Repository) hasFamilyAccess(ctx context.Context, userID domain.ID, famil
 	}
 
 	var exists bool
-	err := r.pool.QueryRow(ctx, `
+	err := r.db(ctx).QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1
-			FROM family_members
+			FROM planning_members
 			WHERE family_id = $1::uuid AND user_id = $2::uuid
 		)
 	`, string(familyID), string(userID)).Scan(&exists)
@@ -48,10 +48,10 @@ func (r Repository) assertFamilyWriter(ctx context.Context, userID domain.ID, fa
 	}
 
 	var hasWriterRole bool
-	err := r.pool.QueryRow(ctx, `
+	err := r.db(ctx).QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1
-			FROM family_members
+			FROM planning_members
 			WHERE family_id = $1::uuid
 			  AND user_id = $2::uuid
 			  AND role IN ('owner', 'admin', 'member')

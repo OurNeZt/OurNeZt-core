@@ -51,8 +51,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	if !cfg.Guest.Valid() {
+		logger.Error("invalid guest lifetime or capacity")
+		os.Exit(1)
+	}
+	guests := postgres.New(pool)
 	authLimits := authlimit.New(cfg.AuthLimits)
-	grpcOptions := []grpc.ServerOption{grpc.ChainUnaryInterceptor(server.InputLimitInterceptor, server.AuthRateLimitInterceptor(authLimits, logger)), grpc.MaxRecvMsgSize(1 << 20)}
+	grpcOptions := []grpc.ServerOption{grpc.ChainUnaryInterceptor(server.InputLimitInterceptor, server.AuthRateLimitInterceptor(authLimits, logger), server.GuestInterceptor(guests)), grpc.MaxRecvMsgSize(1 << 20)}
 	grpcTLS := grpcCredentials != nil
 	if grpcTLS {
 		grpcOptions = append(grpcOptions, grpc.Creds(grpcCredentials))
@@ -109,6 +114,7 @@ func main() {
 	financeServer := server.NewFinanceServer()
 	dashboardServer := server.NewDashboardServer(personRepo, housingRepo, authServer)
 
+	ourneztv1.RegisterGuestServiceServer(grpcServer, server.GuestServer{Store: guests, Policy: cfg.Guest, People: personServer, Housing: housingServer})
 	ourneztv1.RegisterAuthServiceServer(grpcServer, authServer)
 	ourneztv1.RegisterFamilyServiceServer(grpcServer, familyServer)
 	ourneztv1.RegisterPersonServiceServer(grpcServer, personServer)

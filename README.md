@@ -346,6 +346,36 @@ No database migration, new environment setting, or Web change is required: the e
 
 ---
 
+## Temporary guest plans
+
+Apply migration 000009 before deploying the new Core, then deploy Web. Browser-only persistence would require reconstructing the existing server-side household, housing and checklist operations on the client. The server-managed model keeps the existing validators, quotas, calculations and relationships in one place.
+
+A guest owns a private single-person planning container. Its ID is a scope identifier. Only the random credential grants access. No email, password, login, user row, session, invitation or membership is created. The migration adds a table and a view and leaves existing accounts, profiles, sessions and membership permissions unchanged. Guest creation and example seeding commit together.
+
+| Core setting | Default | Meaning |
+| --- | --- | --- |
+| `GUEST_IDLE_TTL` | `168h` | Idle lifetime, refreshed by a successful resolve |
+| `GUEST_MAX_TTL` | `720h` | Absolute lifetime from creation |
+| `GUEST_PLAN_LIMIT` | `10000` | Database-wide cap including expired plans awaiting deletion |
+
+The defaults give seven days idle and thirty days total. Durations must be positive whole seconds with idle no greater than maximum. The cap must be positive. Use the same configuration across replicas. A plan retains its original deadlines and idle interval through configuration changes. Validate capacity and cleanup throughput under expected traffic before public rollout.
+
+### Web and Core contract
+
+- `CreateGuestPlan` accepts either a starter profile or the fictional example. It returns a 32-byte random credential encoded as base64url once. Only its SHA-256 digest is persisted. Creation has a separate peer bucket using the configured IP limit and a serialized capacity check across replicas.
+- `ResolveGuestPlan` reads `x-guest-token` and returns the scope, example flag, version, idle seconds and effective and absolute Unix deadlines. Only a successful resolve refreshes the idle deadline. Use the earlier deadline. Core checks expiry before every guest operation even when cleanup is delayed.
+- Supply the token and `x-guest-version` on planning RPCs and `ClearGuestPlan`. Never mix guest and session credentials. The guest interceptor restricts access to planning services and locks the guest row. Transaction-local scope limits the planning membership view to the verified plan. Normal sessions use account membership. Each successful mutation increments the revision in the same transaction. A stale request fails with `Aborted`, including an outdated clear.
+- Missing, invalid, cleared and expired credentials on guest lifecycle calls return `Unauthenticated`. Never turn these failures into empty results. On a lost response, resolve again and check the saved state before retrying. A response lost during creation can leave a bounded, inaccessible plan until expiry.
+- Run Core over a protected internal transport. Keep request bodies, cookies, RPC payloads and metadata out of logs and tracing.
+
+### Deletion and operations
+
+Clear removes the container and its credential in one transaction. Database cascades remove profiles, CPF records, history, options, groups, visibility, notes, criteria and answers. Idle and absolute expiry immediately deny access. Physical removal runs at startup and every ten minutes, independently of account credential retention. Each worker attempts up to 25 expired plans in five seconds with row locking and skip-locked selection. Monitor the `guest cleanup completed` deleted count and full batches, and investigate `guest cleanup failed` or repeated full batches. A read-only backlog check is `SELECT count(*) FROM guest_plans WHERE expires_at <= now();`.
+
+Clear affects the live database. Backups follow the deployment's separate retention schedule. A restore covering deleted plans must reconcile deletions or purge restored guest containers before serving traffic. For rollback, roll back Web and Core first and keep the additive migration while guests still need access. The down migration permanently deletes all remaining guest plans.
+
+Set `TEST_DATABASE_URL` to a disposable PostgreSQL database and run `go test ./...`. The guest integration test uses isolated schemas and real gRPC calls to cover migration, account isolation, concurrent changes, capacity, expiry, cleanup and revocation.
+
 ## Resource Limits And Retention
 
 Core bounds persisted strings, incoming requests, list queries, and resource counts. These protections apply to direct gRPC clients as well as Web.

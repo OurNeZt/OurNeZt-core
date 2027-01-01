@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/OurNeZt/ournezt-core/internal/authlimit"
+	"github.com/OurNeZt/ournezt-core/internal/repository"
 )
 
 type Config struct {
+	Guest                     repository.GuestPolicy
 	transportError            error
 	AppEnv                    string
 	GRPCAddr                  string
@@ -32,6 +34,7 @@ type Config struct {
 
 func Load() Config {
 	return Config{
+		Guest:                     guestPolicy(),
 		transportError:            transportBooleanError("GRPC_ALLOW_INSECURE"),
 		AppEnv:                    env("APP_ENV", "development"),
 		GRPCAddr:                  env("GRPC_ADDR", ":50051"),
@@ -98,4 +101,12 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 func envBool(key string) bool {
 	value, err := strconv.ParseBool(strings.ToLower(strings.TrimSpace(os.Getenv(key))))
 	return err == nil && value
+}
+
+// Unparseable explicit retention settings must never silently lengthen retention.
+func guestPolicy() repository.GuestPolicy {
+	idle, _ := time.ParseDuration(env("GUEST_IDLE_TTL", "168h"))
+	maximum, _ := time.ParseDuration(env("GUEST_MAX_TTL", "720h"))
+	capacity, _ := strconv.Atoi(env("GUEST_PLAN_LIMIT", "10000"))
+	return repository.GuestPolicy{Idle: idle, Maximum: maximum, Capacity: capacity}
 }
