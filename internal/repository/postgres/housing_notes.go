@@ -17,9 +17,9 @@ func (r HousingRepository) UpdateHousingNotes(ctx context.Context, housingID dom
 	}
 	// Update only the notepad, with membership checked in the same statement.
 	var saved string
-	err := r.pool.QueryRow(ctx, `
+	err := r.db(ctx).QueryRow(ctx, `
   UPDATE housing_options h SET notes = $2, updated_at = now()
-  FROM family_members fm
+  FROM planning_members fm
   WHERE h.id = $1::uuid AND fm.family_id = h.family_id
     AND fm.user_id = $3::uuid AND fm.role IN ('owner', 'admin', 'member')
   RETURNING h.notes

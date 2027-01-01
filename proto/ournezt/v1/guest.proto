@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package ournezt.v1;
+
+import "ournezt/v1/person.proto";
+
+option go_package = "github.com/OurNeZt/ournezt-core/internal/gen/proto/ournezt/v1;ourneztv1";
+
+// The credential is returned once. Subsequent RPCs use x-guest-token.
+// Planning calls and clear also require x-guest-version from the rendered plan.
+service GuestService {
+  rpc CreateGuestPlan(CreateGuestPlanRequest) returns (CreateGuestPlanResponse);
+  rpc ResolveGuestPlan(ResolveGuestPlanRequest) returns (GuestPlan);
+  rpc ClearGuestPlan(ClearGuestPlanRequest) returns (ClearGuestPlanResponse);
+}
+
+message CreateGuestPlanRequest {
+  oneof start {
+    PersonProfile person = 1;
+    bool example = 2;
+  }
+}
+message CreateGuestPlanResponse {
+  string credential = 1;
+  GuestPlan plan = 2;
+}
+message GuestPlan {
+  string family_id = 1;
+  string version = 2;
+  bool example = 3;
+  int64 expires_unix = 4;
+  int64 absolute_expires_unix = 5;
+  int64 idle_seconds = 6;
+}
+message ResolveGuestPlanRequest {}
+message ClearGuestPlanRequest {}
+message ClearGuestPlanResponse {}

@@ -125,3 +125,28 @@ func TestPasswordPolicyBootstrapConfigPreservesPassword(t *testing.T) {
 		}
 	}
 }
+
+func TestGuestPolicy(t *testing.T) {
+	t.Setenv("GUEST_IDLE_TTL", "")
+	t.Setenv("GUEST_MAX_TTL", "")
+	t.Setenv("GUEST_PLAN_LIMIT", "")
+	p := Load().Guest
+	if !p.Valid() || p.Idle != 7*24*time.Hour || p.Maximum != 30*24*time.Hour || p.Capacity != 10000 {
+		t.Fatal(p)
+	}
+	t.Setenv("GUEST_IDLE_TTL", "4h")
+	t.Setenv("GUEST_MAX_TTL", "10h")
+	t.Setenv("GUEST_PLAN_LIMIT", "17")
+	p = Load().Guest
+	if !p.Valid() || p.Idle != 4*time.Hour || p.Maximum != 10*time.Hour || p.Capacity != 17 {
+		t.Fatal(p)
+	}
+	for key, value := range map[string]string{"GUEST_IDLE_TTL": "typo", "GUEST_MAX_TTL": "2h", "GUEST_PLAN_LIMIT": "0"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, value)
+			if Load().Guest.Valid() {
+				t.Fatal("accepted invalid guest policy")
+			}
+		})
+	}
+}

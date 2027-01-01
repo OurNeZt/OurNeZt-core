@@ -43,6 +43,11 @@ func AuthRateLimitInterceptor(limits *authlimit.Limiter, logger *slog.Logger) gr
 	}
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		switch info.FullMethod {
+		case pb.GuestService_CreateGuestPlan_FullMethodName:
+			if retry := limits.AllowIP("guest:" + authPeerIP(ctx)); retry > 0 {
+				return nil, toStatusError(&authlimit.LimitError{RetryAfter: retry})
+			}
+			return handler(ctx, req)
 		case pb.AuthService_Login_FullMethodName, pb.AuthService_ChangePassword_FullMethodName, pb.AuthService_CreateUser_FullMethodName:
 		default:
 			return handler(ctx, req)

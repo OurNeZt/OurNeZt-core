@@ -61,6 +61,9 @@ func sessionTokenFromContext(ctx context.Context) string {
 }
 
 func authenticateUserID(ctx context.Context, auth Authenticator) (domain.ID, error) {
+	if id, ok := ctx.Value(guestActorKey{}).(domain.ID); ok {
+		return id, nil
+	}
 	if auth == nil {
 		return "", apperror.ErrUnauthenticated
 	}

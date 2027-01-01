@@ -17,7 +17,7 @@ func (r HousingRepository) ListHousingCriteria(ctx context.Context, familyID, ac
 	if !allowed {
 		return nil, apperror.ErrForbidden
 	}
-	rows, err := r.pool.Query(ctx, `SELECT id::text, family_id::text, name, description, display_order, weight FROM housing_checklist_criteria WHERE family_id=$1::uuid AND deleted_at IS NULL ORDER BY display_order, id LIMIT 51`, string(familyID))
+	rows, err := r.db(ctx).Query(ctx, `SELECT id::text, family_id::text, name, description, display_order, weight FROM housing_checklist_criteria WHERE family_id=$1::uuid AND deleted_at IS NULL ORDER BY display_order, id LIMIT 51`, string(familyID))
 	if err != nil {
 		return nil, normalizeError(err)
 	}
@@ -42,7 +42,7 @@ func (r HousingRepository) checklistTransaction(ctx context.Context, familyID, a
 	if err := r.assertFamilyWriter(ctx, actorID, familyID); err != nil {
 		return nil, err
 	}
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.db(ctx).Begin(ctx)
 	if err != nil {
 		return nil, normalizeError(err)
 	}
@@ -207,7 +207,7 @@ func (r HousingRepository) listHousingAnswers(ctx context.Context, familyID, act
 	}
 	// The family quotas allow 100 housing options x 50 criteria = 5,000 active
 	// answers. Read one extra to detect legacy overflow without truncating scores.
-	rows, err := r.pool.Query(ctx, `SELECT a.housing_id::text,a.criterion_id::text,a.state,a.rating,CASE WHEN $3 THEN a.notes ELSE '' END FROM housing_checklist_answers a JOIN housing_checklist_criteria c ON c.id=a.criterion_id WHERE a.family_id=$1::uuid AND c.deleted_at IS NULL AND (cardinality($2::uuid[])=0 OR a.housing_id=ANY($2::uuid[])) LIMIT 5001`, string(familyID), ids, notes)
+	rows, err := r.db(ctx).Query(ctx, `SELECT a.housing_id::text,a.criterion_id::text,a.state,a.rating,CASE WHEN $3 THEN a.notes ELSE '' END FROM housing_checklist_answers a JOIN housing_checklist_criteria c ON c.id=a.criterion_id WHERE a.family_id=$1::uuid AND c.deleted_at IS NULL AND (cardinality($2::uuid[])=0 OR a.housing_id=ANY($2::uuid[])) LIMIT 5001`, string(familyID), ids, notes)
 	if err != nil {
 		return nil, normalizeError(err)
 	}
@@ -230,7 +230,7 @@ func (r HousingRepository) SaveHousingAnswer(ctx context.Context, a domain.Housi
 	if err := domain.ValidateHousingAnswer(a); err != nil {
 		return domain.HousingAnswer{}, err
 	}
-	tx, err := r.pool.Begin(ctx)
+	tx, err := r.db(ctx).Begin(ctx)
 	if err != nil {
 		return domain.HousingAnswer{}, normalizeError(err)
 	}
@@ -239,7 +239,12 @@ func (r HousingRepository) SaveHousingAnswer(ctx context.Context, a domain.Housi
 	}()
 	var familyID string
 	// Lock the active criterion until the answer is saved; retirement cannot race it.
-	err = tx.QueryRow(ctx, `SELECT h.family_id::text FROM housing_options h JOIN housing_checklist_criteria c ON c.family_id=h.family_id JOIN family_members fm ON fm.family_id=h.family_id WHERE h.id=$1::uuid AND c.id=$2::uuid AND c.deleted_at IS NULL AND fm.user_id=$3::uuid AND fm.role IN ('owner','admin','member') FOR SHARE OF c, h, fm`, string(a.HousingID), string(a.CriterionID), string(actorID)).Scan(&familyID)
+	query := `SELECT h.family_id::text FROM housing_options h JOIN housing_checklist_criteria c ON c.family_id=h.family_id JOIN family_members fm ON fm.family_id=h.family_id WHERE h.id=$1::uuid AND c.id=$2::uuid AND c.deleted_at IS NULL AND fm.user_id=$3::uuid AND fm.role IN ('owner','admin','member') FOR SHARE OF c, h, fm`
+	if guestTx(ctx) != nil {
+		// The outer transaction already holds the guest row lock.
+		query = `SELECT h.family_id::text FROM housing_options h JOIN housing_checklist_criteria c ON c.family_id=h.family_id WHERE h.id=$1::uuid AND c.id=$2::uuid AND c.deleted_at IS NULL AND h.family_id=$3::uuid FOR SHARE OF c,h`
+	}
+	err = tx.QueryRow(ctx, query, string(a.HousingID), string(a.CriterionID), string(actorID)).Scan(&familyID)
 	if err != nil {
 		return domain.HousingAnswer{}, normalizeError(err)
 	}

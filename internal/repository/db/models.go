@@ -50,6 +50,16 @@ type FamilyMember struct {
 	JoinedAt pgtype.Timestamptz `json:"joined_at"`
 }
 
+type GuestPlan struct {
+	FamilyID          pgtype.UUID        `json:"family_id"`
+	TokenHash         string             `json:"token_hash"`
+	Revision          int64              `json:"revision"`
+	Example           bool               `json:"example"`
+	IdleSeconds       int64              `json:"idle_seconds"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
+	AbsoluteExpiresAt pgtype.Timestamptz `json:"absolute_expires_at"`
+}
+
 type HousingChecklistAnswer struct {
 	HousingID   pgtype.UUID        `json:"housing_id"`
 	CriterionID pgtype.UUID        `json:"criterion_id"`
@@ -138,6 +148,12 @@ type PersonProfile struct {
 	CreatedAt                 pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
 	LinkedUserID              pgtype.UUID        `json:"linked_user_id"`
+}
+
+type PlanningMember struct {
+	FamilyID pgtype.UUID `json:"family_id"`
+	UserID   pgtype.UUID `json:"user_id"`
+	Role     string      `json:"role"`
 }
 
 type Session struct {
